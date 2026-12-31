@@ -1,22 +1,18 @@
-// Everything that opens in the one <dialog>.
-import { h, $, field } from './dom.js'
+// Everything that opens in the shared sheet.
+import { h, $, field, group, icon } from './dom.js'
+import * as kit from './kit.js'
 import { rupees, parseRupees, amountText } from './format.js'
 
-const dialog = () => $('sheet')
-
-export function closeSheet() {
-  if (dialog().open) dialog().close()
-}
+export const closeSheet = () => kit.closeSheet('sheet')
 
 function open(title, ...body) {
-  const d = dialog()
-  d.replaceChildren(
-    h('div', { class: 'sheet-head' },
-      h('h2', { id: 'sheet-title' }, title),
-      h('button', { type: 'button', class: 'link', onclick: closeSheet }, 'Close')),
-    ...body)
-  if (!d.open) d.showModal()
-  return d
+  const head = h('h2', { id: 'sheet-title', tabIndex: -1 }, title)
+  $('sheet').replaceChildren(
+    h('div', { class: 'sheet-top' }, head,
+      h('button', { type: 'button', class: 'round', 'aria-label': 'Close', onclick: closeSheet }, icon('close'))),
+    h('div', { class: 'sheet-body' }, ...body.filter(Boolean)))
+  if (kit.sheetOpen('sheet')) head.focus()
+  else kit.openSheet('sheet', head)
 }
 
 /** A form that runs `submit` once at a time and shows what went wrong. A returned string is an error. */
@@ -40,7 +36,7 @@ function form(submit, ...kids) {
       }
       busy = false
     },
-  }, ...kids.slice(0, -1), error, kids.at(-1))
+  }, ...kids.slice(0, -1).filter(Boolean), error, kids.at(-1))
 }
 
 const select = (value, options, props = {}) => {
@@ -55,7 +51,7 @@ export const categorySelect = (value, categories, props) =>
 const amountInput = (paise) =>
   h('input', { inputMode: 'decimal', autocomplete: 'off', value: paise ? amountText(paise) : '' })
 
-export function editSheet(txn, { categories, onSave, onDelete }) {
+export function editSheet(txn, { categories, onSave, onDelete, onAgain }) {
   const kind = select(txn.kind, [['expense', 'Expense'], ['income', 'Income'], ['gave', 'You gave money'], ['got', 'You got money']])
   const title = h('input', { value: txn.title, autocomplete: 'off' })
   const amount = amountInput(txn.amount)
@@ -92,12 +88,13 @@ export function editSheet(txn, { categories, onSave, onDelete }) {
       person: who, owed: share, pay: pay.value,
     })
   },
-  field('Title', title), field('Amount (₹)', amount), field('Type', kind), categoryField,
-  field('Date', date), personField, owedField, field('Paid by', pay),
+  group([field('Title', title), field('Amount (₹)', amount), field('Type', kind), categoryField,
+    field('Date', date), personField, owedField, field('Paid by', pay)]),
+  onAgain && h('button', { type: 'button', class: 'button button-large', onclick() { closeSheet(); onAgain(txn) } }, 'Add again today'),
   h('div', { class: 'actions' },
-    h('button', { class: 'button primary' }, 'Save'),
+    h('button', { class: 'button button-fill button-large' }, 'Save'),
     h('button', {
-      type: 'button', class: 'button danger',
+      type: 'button', class: 'button button-large danger',
       async onclick(e) {
         e.currentTarget.disabled = true
         closeSheet()
@@ -119,12 +116,12 @@ export function billSheet(bill, { categories, onSave, onDelete }) {
     if (!Number.isInteger(due) || due < 1 || due > 31) return 'Write a day from 1 to 31.'
     await onSave({ ...(bill && { id: bill.id }), title: title.value.trim(), amount: paise, category: category.value, day: due })
   },
-  field('Name', title), field('Amount (₹)', amount), field('Category', category),
-  field('Due day of the month', day, 'Short months use their last day. If this month’s date has passed, it starts next month.'),
+  group([field('Name', title), field('Amount (₹)', amount), field('Category', category),
+    field('Due day of the month', day, 'Short months use their last day. If this month’s date has passed, it starts next month.')]),
   h('div', { class: 'actions' },
-    h('button', { class: 'button primary' }, 'Save bill'),
+    h('button', { class: 'button button-fill button-large' }, 'Save bill'),
     bill && h('button', {
-      type: 'button', class: 'button danger',
+      type: 'button', class: 'button button-large danger',
       async onclick(e) {
         e.currentTarget.disabled = true
         closeSheet()
@@ -138,15 +135,15 @@ export function settleSheet(person, balance, onConfirm) {
   const line = balance > 0 ? `${person} gave you ${sum}` : `You gave ${person} ${sum}`
   open(`Settle with ${person}`,
     h('p', {}, `This records “${line}”, dated today.`),
-    form(() => onConfirm(), h('div', { class: 'actions' }, h('button', { class: 'button primary' }, `Record ${sum}`))))
+    form(() => onConfirm(), h('div', { class: 'actions' }, h('button', { class: 'button button-fill button-large' }, `Record ${sum}`))))
 }
 
 export function backupSheet(onSaved) {
   open('Did the backup save?',
     h('p', {}, 'Check your downloads for a file starting with “chillara”. Then copy it somewhere off this device, such as Drive or email.'),
     form(() => onSaved(), h('div', { class: 'actions' },
-      h('button', { class: 'button primary' }, 'Yes, it saved'),
-      h('button', { type: 'button', class: 'button', onclick: closeSheet }, 'No'))))
+      h('button', { class: 'button button-fill button-large' }, 'Yes, it saved'),
+      h('button', { type: 'button', class: 'button button-large', onclick: closeSheet }, 'No'))))
 }
 
 export function restoreSheet(counts, onRestore) {
@@ -155,13 +152,13 @@ export function restoreSheet(counts, onRestore) {
     h('p', {}, found),
     h('p', {}, 'Merge adds what is missing and keeps your newer changes, but entries you deleted since this backup come back. Replace removes what is here first.'),
     form(() => onRestore('merge'), h('div', { class: 'actions' },
-      h('button', { class: 'button primary' }, 'Merge'),
-      h('button', { type: 'button', class: 'button danger', onclick: confirm }, 'Replace'))))
+      h('button', { class: 'button button-fill button-large' }, 'Merge'),
+      h('button', { type: 'button', class: 'button button-large danger', onclick: confirm }, 'Replace'))))
   const confirm = () => open('Replace everything?',
     h('p', {}, `${found} Everything now on this device will be removed. You cannot undo this.`),
     form(() => onRestore('replace'), h('div', { class: 'actions' },
-      h('button', { class: 'button danger' }, 'Yes, replace'),
-      h('button', { type: 'button', class: 'button', onclick: choose }, 'Go back'))))
+      h('button', { class: 'button button-large danger' }, 'Yes, replace'),
+      h('button', { type: 'button', class: 'button button-large', onclick: choose }, 'Go back'))))
   choose()
 }
 
@@ -172,17 +169,45 @@ export function eraseSheet(onErase) {
     form(async () => {
       if (word.value.trim() !== 'ERASE') return 'Type ERASE in capitals to confirm.'
       await onErase()
-    }, field('Type ERASE to confirm', word),
-    h('div', { class: 'actions' }, h('button', { class: 'button danger' }, 'Erase everything'))))
+    }, group([field('Type ERASE to confirm', word)]),
+    h('div', { class: 'actions' }, h('button', { class: 'button button-large danger' }, 'Erase everything'))))
 }
 
 export function pasteHelp(onTry) {
   open('Paste a bank message',
     h('ol', {},
       h('li', {}, 'Open your messages and copy the bank or UPI message.'),
-      h('li', {}, 'Come back to Entries and paste it in the box at the bottom.'),
+      h('li', {}, 'Come back here, tap Add expense and paste it in the box.'),
       h('li', {}, 'Check the preview, then press Add. Nothing is saved before that.')),
     h('p', {}, 'On Android you can also share a message to Chillara, if you have installed it.'),
     h('div', { class: 'actions' },
-      h('button', { type: 'button', class: 'button primary', onclick() { closeSheet(); onTry() } }, 'Go to the box')))
+      h('button', { type: 'button', class: 'button button-fill button-large', onclick() { closeSheet(); onTry() } }, 'Go to the box')))
+}
+
+/** The streak, the milestones and what is still hidden. */
+export function progressSheet({ streak, milestones, secrets, found, onQuiet, onJar }) {
+  const { count, best, today, week } = streak
+  const day = new Intl.DateTimeFormat('en-IN', { weekday: 'narrow' })
+  const name = new Intl.DateTimeFormat('en-IN', { weekday: 'long' })
+  const at = (date) => new Date(`${date}T12:00`)
+  const row = (glyph, title, note, on, action) => h('li', { class: on ? '' : 'locked' }, h(action ? 'button' : 'div', { class: `item-content ${action ? 'item-link' : ''}`, ...(action && { type: 'button', onclick: action }) },
+    h('div', { class: 'item-media' }, h('span', { class: 'tile', 'aria-hidden': 'true' }, icon(on ? glyph : 'lock'))),
+    h('div', { class: 'item-inner' }, h('div', { class: 'item-title' }, title, note && h('div', { class: 'item-footer' }, note)))))
+  open(count === 1 ? '1 day in a row' : `${count} days in a row`,
+    h('ul', { class: 'week' }, week.map((d) => h('li', { class: d.done ? 'done' : '' },
+      h('span', { 'aria-hidden': 'true' }, d.done ? icon('check') : ''),
+      h('small', { 'aria-hidden': 'true' }, day.format(at(d.date))),
+      h('span', { class: 'visually-hidden' }, `${name.format(at(d.date))}: ${d.done ? 'done' : 'nothing noted'}`)))),
+    h('p', { class: 'muted' }, today ? `Today is noted. Your longest run is ${best} ${best === 1 ? 'day' : 'days'}.`
+      : 'Add an entry today, or mark it as a day without spending.'),
+    !today && h('button', { type: 'button', class: 'button button-large', onclick: onQuiet }, 'I spent nothing today'),
+    h('h3', {}, 'Milestones'),
+    h('ul', { class: 'medals' }, milestones.map((m) => h('li', { class: m.done ? 'done' : '' },
+      h('span', { 'aria-hidden': 'true' }, icon(m.icon)), h('small', {}, m.name),
+      h('span', { class: 'visually-hidden' }, m.done ? 'reached' : 'not yet')))),
+    h('h3', {}, `Secrets, ${found.length} of ${Object.keys(secrets).length} found`),
+    group(Object.entries(secrets).map(([id, [glyph, title, hint]]) => {
+      const on = found.includes(id)
+      return row(glyph, on ? title : 'Hidden', on ? '' : hint, on, on && id === 'jar' ? onJar : null)
+    })))
 }

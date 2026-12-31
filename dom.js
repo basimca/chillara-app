@@ -1,5 +1,6 @@
 // Small DOM helpers. Text always goes in as text nodes, never as HTML.
 import { look } from './categories.js'
+import { ICONS } from './vendor/icons.js'
 
 const SVG = 'http://www.w3.org/2000/svg'
 export const $ = (id) => document.getElementById(id)
@@ -17,29 +18,29 @@ export function h(tag, props, ...kids) {
   return el
 }
 
-export function icon(name) {
-  const svg = document.createElementNS(SVG, 'svg')
-  svg.setAttribute('class', 'icon')
-  svg.setAttribute('aria-hidden', 'true')
-  const use = document.createElementNS(SVG, 'use')
-  use.setAttribute('href', `#i-${name}`)
-  svg.append(use)
-  return svg
-}
-
-/** The coloured coin that stands for a category. Decorative: the name is always written beside it. */
-export function token(category, extra = '') {
-  const { color, path } = look(category)
-  const el = h('span', { class: `token ${extra}`, 'aria-hidden': 'true' })
+const draw = (path) => {
   const svg = document.createElementNS(SVG, 'svg')
   const line = document.createElementNS(SVG, 'path')
+  svg.setAttribute('class', 'glyph')
   svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
   line.setAttribute('d', path)
   svg.append(line)
-  el.append(svg)
-  el.style.setProperty('--token', color)
-  return el
+  return svg
+}
+export const icon = (name) => draw(ICONS[name])
+
+/** The icon tile of a category. Decorative: the name is always written beside it. */
+export const tile = (category) => h('span', { class: 'tile', 'aria-hidden': 'true' }, draw(look(category).path))
+
+/** A labelled row of a Framework7 form list. */
+export function field(label, control, hint) {
+  if (control.tagName === 'INPUT' && !control.hasAttribute('type')) control.type = 'text' // Framework7 styles by type
+  return h('li', {}, h('label', { class: 'item-content item-input' }, h('div', { class: 'item-inner' },
+  h('div', { class: 'item-title item-label' }, label),
+  h('div', { class: `item-input-wrap ${control.tagName === 'SELECT' ? 'input-dropdown-wrap' : ''}` }, control),
+  hint && h('div', { class: 'item-input-info' }, hint))))
 }
 
-export const field = (label, control, hint) =>
-  h('label', { class: 'field' }, h('span', {}, label), control, hint && h('small', {}, hint))
+/** A Framework7 card list. */
+export const group = (rows, kind = '') => h('div', { class: `list list-strong inset ${kind || 'list-dividers'}` }, h('ul', {}, rows))
