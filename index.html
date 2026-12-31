@@ -10,6 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="preload" href="./fonts/baloo-chettan-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./fonts/hind-400-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
@@ -26,6 +27,7 @@
   </svg>
 
   <header class="cover" id="cover">
+    <canvas id="coins" aria-hidden="true"></canvas>
     <div class="month">
       <button type="button" id="prev" aria-label="Previous month"><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></button>
       <h1 id="view-title" aria-live="polite">Chillara</h1>
@@ -34,6 +36,7 @@
     <div class="figures" id="figures">
       <p class="spent" id="spent">₹…</p>
       <small id="spent-label">Loading</small>
+      <div class="meter" id="meter" aria-hidden="true" hidden><span id="meter-fill"></span></div>
       <div class="safe" id="safe"></div>
     </div>
   </header>
@@ -70,6 +73,7 @@
       </div>
     </form>
     <nav aria-label="Pages">
+      <span class="marker" aria-hidden="true"></span>
       <button type="button" data-view="entries" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-entries"/></svg>Entries</button>
       <button type="button" data-view="insights"><svg class="icon" aria-hidden="true"><use href="#i-insights"/></svg>Insights</button>
       <button type="button" data-view="people"><svg class="icon" aria-hidden="true"><use href="#i-people"/></svg>People</button>

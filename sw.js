@@ -1,11 +1,16 @@
 // Chillara service worker. tools/build.mjs rewrites the VERSION and FILES lines below.
-const VERSION = 'khata-d317057a3c911f9f';
+const VERSION = 'khata-c084c8e7aa96e30f';
 const FILES = [
   './app.js',
+  './categories.js',
+  './coins.js',
   './core.js',
   './core.wasm',
   './dom.js',
+  './fonts/OFL-Baloo.txt',
   './fonts/OFL.txt',
+  './fonts/baloo-chettan-latin.woff2',
+  './fonts/baloo-chettan-malayalam.woff2',
   './fonts/hind-400-latin-ext.woff2',
   './fonts/hind-400-latin.woff2',
   './fonts/hind-500-latin-ext.woff2',
@@ -19,6 +24,7 @@ const FILES = [
   './icons/icon-512.png',
   './',
   './manifest.webmanifest',
+  './motion.js',
   './sheets.js',
   './store.js',
   './styles.css',

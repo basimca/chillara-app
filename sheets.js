@@ -32,8 +32,9 @@ function form(submit, ...kids) {
       error.textContent = ''
       try {
         const problem = await submit(event.submitter)
-        if (problem) error.textContent = problem
-        else closeSheet()
+        // Stay busy once saved: the sheet is still sliding away and must not save a second tap.
+        if (!problem) return closeSheet()
+        error.textContent = problem
       } catch (e) {
         error.textContent = `That did not save. ${e.message || 'Try again.'}`
       }

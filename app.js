@@ -1,13 +1,16 @@
 // Screens: boot, the month cover, the list of entries and the typing box.
 import { loadCore, parseEntry, summarize } from './core.js'
-import { h, $, icon } from './dom.js'
+import { mountCoins } from './coins.js'
+import { h, $, icon, token } from './dom.js'
 import { rupees, localToday, toDay, addDays, addMonths, monthLabel, dayLabel } from './format.js'
+import { enter, places, reduced, roll, shift, stopRoll, toss } from './motion.js'
 import * as sheets from './sheets.js'
 import * as views from './views.js'
 
 // The same names as parse.blood uses.
 const CATEGORIES = ['Food', 'Groceries', 'Travel', 'Bills', 'Shopping', 'Health', 'Fun', 'Home', 'Education', 'Other']
 const PAY = { cash: 'Cash', upi: 'UPI', card: 'Card' }
+const VIEWS = ['entries', 'insights', 'people', 'more']
 const TITLES = { insights: 'Insights', people: 'People', more: 'More' }
 
 let store = null
@@ -21,6 +24,7 @@ let query = ''
 let parsed = null
 let picked = null // category chosen in the preview
 let pickedFor = '' // the title it was chosen for
+let shownToken = '' // so the preview coin pops only when it changes
 let billMatch = null // unpaid bill that the typed expense pays
 let saving = false
 let toastTimer
@@ -79,6 +83,7 @@ async function addTxn(txn, message) {
   const saved = await store.saveTxn(txn)
   toast(message || `Saved ${rupees(saved.amount + saved.owed)}${saved.title ? ` for ${saved.title}` : ''}.`,
     () => store.deleteTxn(saved.id))
+  if (!reduced() && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(12)
   if (!askedToPersist) {
     askedToPersist = true
     Promise.resolve(store.askToPersist()).catch(() => {})
@@ -87,6 +92,41 @@ async function addTxn(txn, message) {
 }
 
 const blank = { kind: 'expense', category: 'Other', person: '', owed: 0, pay: '', bill_id: '', bill_month: '' }
+
+// ---- coins ----
+
+let coins = null
+let coinsDue = 0 // when a tossed coin has left the screen and may fall into the pile
+let coinTimer
+const roomy = matchMedia('(min-height: 700px)')
+roomy.addEventListener('change', () => renderCoins())
+function renderCoins() {
+  clearTimeout(coinTimer)
+  // While the keyboard or another page hides the pile, new coins wait and fall when it shows again.
+  if (!coins || !summary || view !== 'entries' || !roomy.matches) return
+  const wait = coinsDue - performance.now()
+  if (wait > 0) { coinTimer = setTimeout(renderCoins, wait); return }
+  coins.set(store.state.txns.filter((t) => t.date.startsWith(month) && spending(t) > 0)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created)
+    .map((t) => ({ id: t.id, amount: t.amount, category: t.category })), { drop: true })
+}
+
+const tilts = 'DeviceOrientationEvent' in window && matchMedia('(pointer: coarse)').matches
+function tiltOn() {
+  try { return localStorage.getItem('tilt') !== 'off' } catch { return true }
+}
+function onTilt(e) {
+  const upright = !screen.orientation || screen.orientation.type.startsWith('portrait')
+  if (view !== 'entries' || !roomy.matches || !upright || e.gamma === null) return
+  // Sideways pull of gravity. The raw angle jumps about when the phone is held upright.
+  const turn = Math.PI / 180
+  coins?.tilt(Math.sin(e.gamma * turn) * Math.cos(e.beta * turn) / .6)
+}
+function listenToTilt() {
+  removeEventListener('deviceorientation', onTilt)
+  if (tilts && tiltOn()) addEventListener('deviceorientation', onTilt)
+  else coins?.tilt(0)
+}
 
 // ---- cover ----
 
@@ -102,10 +142,18 @@ function renderCover() {
   if (!monthly) return
 
   const current = month === today.slice(0, 7)
-  $('spent').textContent = summary ? rupees(summary.spent) : '₹…'
+  if (summary) roll($('spent'), summary.spent, rupees)
   $('spent-label').textContent = current ? 'spent this month' : 'spent'
   const safe = $('safe')
+  const budget = store?.state.budget || 0
+  $('meter').hidden = !summary?.has_safe
+  if (summary?.has_safe) {
+    const left = Math.max(0, Math.min(1, summary.safe / budget))
+    $('meter-fill').style.transform = `translateX(${(left - 1) * 100}%)`
+    $('meter').classList.toggle('low', left < .15)
+  }
   if (!summary) {
+    stopRoll($('spent'))
     $('spent').textContent = store && !coreOk ? '' : '₹…'
     $('spent-label').textContent = store && !coreOk ? 'Totals are not available.' : 'Loading'
     safe.replaceChildren()
@@ -129,7 +177,8 @@ function row(t) {
     PAY[t.pay],
     t.owed > 0 && `${who} owes ${rupees(t.owed)}`,
   ].filter(Boolean)
-  return h('li', {}, h('button', { type: 'button', class: 'row', 'data-id': t.id, onclick: () => edit(t) },
+  return h('li', { 'data-key': t.id }, h('button', { type: 'button', class: 'row', 'data-id': t.id, onclick: () => edit(t) },
+    token(isMoney(t) ? 'People' : t.category),
     h('span', { class: 'grow' }, h('span', { class: 'title' }, title), notes.length > 0 && h('small', {}, notes.join(' · '))),
     h('span', { class: `amount ${t.kind === 'income' ? 'income' : ''}` }, (t.kind === 'income' ? '+' : '') + rupees(t.amount))))
 }
@@ -146,7 +195,7 @@ function byDay(txns) {
   return [...days].flatMap(([day, items]) => {
     const total = items.reduce((n, t) => n + spending(t), 0)
     return [
-      h('h2', { class: 'day' }, h('span', {}, dayLabel(day, today)), total > 0 && h('span', {}, rupees(total))),
+      h('h2', { class: 'day', 'data-key': day }, h('span', {}, dayLabel(day, today)), total > 0 && h('span', {}, rupees(total))),
       h('ul', { class: 'sheetlist' }, items.map(row)),
     ]
   })
@@ -183,7 +232,8 @@ function billList() {
   if (!due.length) return []
   return [
     h('h2', {}, 'Bills to pay'),
-    h('ul', { class: 'sheetlist' }, due.map((b) => h('li', { class: 'line bill' },
+    h('ul', { class: 'sheetlist' }, due.map((b) => h('li', { class: 'line bill', 'data-key': `${b.id} ${b.due}` },
+      token(b.category),
       h('span', { class: 'grow' }, h('span', { class: 'title' }, `${b.title}, ${rupees(b.amount)}`),
         h('small', { class: b.due < today ? 'over' : '' },
           b.due === today ? 'Due today' : b.due < today ? `Overdue, was due ${dayLabel(b.due, today)}` : `Due ${dayLabel(b.due, today)}`)),
@@ -208,6 +258,7 @@ function entries() {
   }
   if (!txns.length) {
     return [...billList(), h('div', { class: 'empty' },
+      h('div', { class: 'loose', 'aria-hidden': 'true' }, ['Food', 'Travel', 'Fun'].map((c) => token(c, 'big'))),
       h('h2', {}, 'Type what you spent'),
       h('p', {}, 'A few words and a number are enough. Tap an example to try it, then press Add.'),
       h('div', { class: 'examples' }, ['lunch 180', 'auto 60 yesterday', 'gave Ravi 300'].map((text) =>
@@ -220,7 +271,8 @@ function entries() {
 
 // ---- drawing ----
 
-function renderPage() {
+/** `motion`: 'move' slides rows to their new places, a number is the side the page comes in from. */
+function renderPage(motion) {
   const page = $('page')
   $('search-box').hidden = !(view === 'entries' && store?.state.txns.length)
   if (!store) return
@@ -238,11 +290,20 @@ function renderPage() {
     onCsv: () => attempt(async () => download(`chillara-${today}.csv`, await store.exportCsv(), 'text/csv'), 'The export did not download.'),
     onRestoreFile: restoreFile,
     onPasteHelp: () => sheets.pasteHelp(() => { go('entries'); input.focus() }),
+    tilt: tilts ? { on: tiltOn(), onChange: setTilt } : null,
     onErase: () => sheets.eraseSheet(async () => { await store.eraseAll(); render(); toast('Everything was erased.') }),
   }
   const focused = document.activeElement?.closest?.('#page [data-id]')?.dataset.id
+  const before = motion === 'move' && view === 'entries' && !reduced() ? places(page) : null
   page.replaceChildren(...(view === 'entries' ? entries() : views[view](ctx)).filter(Boolean))
   if (focused) page.querySelector(`[data-id="${CSS.escape(focused)}"]`)?.focus()
+  if (before?.size) shift(page, before)
+  else if (typeof motion === 'number') enter([...page.children], { x: motion * 28, y: motion ? 0 : 16 })
+}
+
+function setTilt(on) {
+  try { localStorage.setItem('tilt', on ? 'on' : 'off') } catch { /* cannot be remembered */ }
+  listenToTilt()
 }
 
 let repeating = false
@@ -258,25 +319,33 @@ function renderRepeats() {
       await attempt(() => addTxn({ ...blank, amount: r.amount, title: r.title, category: r.category, pay: r.pay, date: today }))
       setTimeout(() => { repeating = false }, 600)
     },
-  }, `${r.title || r.category} ${rupees(r.amount)}`)))
+  }, token(r.category, 'small'), `${r.title || r.category} ${rupees(r.amount)}`)))
 }
 
-function render() {
+function render(motion = 'move') {
   summary = summaryFor(month)
   renderCover()
-  renderPage()
+  renderPage(motion)
   if (store) renderRepeats()
+  // Decoration must never make a save that worked look like it failed.
+  try { renderCoins() } catch (e) { console.error(e) }
 }
 
 function go(next) {
+  const side = Math.sign(VIEWS.indexOf(next) - VIEWS.indexOf(view))
   view = next
   document.body.dataset.view = view
   for (const b of document.querySelectorAll('nav button')) {
     if (b.dataset.view === view) b.setAttribute('aria-current', 'page')
     else b.removeAttribute('aria-current')
   }
-  render()
   scrollTo(0, 0)
+  render(side)
+}
+
+function turn(by) {
+  month = addMonths(month, by)
+  render(by)
 }
 
 // ---- typing box ----
@@ -322,7 +391,11 @@ function preview() {
     if (p.title) parts.push(`, ${p.title}`)
     choice = sheets.categorySelect(picked || p.category, categories(), {
       'aria-label': 'Category', class: 'category',
-      onchange: (e) => { picked = e.target.value; pickedFor = p.title },
+      onchange: (e) => {
+        picked = shownToken = e.target.value
+        pickedFor = p.title
+        box.firstChild.replaceWith(token(picked, 'pop'))
+      },
     })
   }
   if (p.date !== today) parts.push(`, ${dayLabel(p.date, today)}`)
@@ -330,7 +403,9 @@ function preview() {
   else if (p.person && !isMoney(p)) parts.push(`, with ${p.person}`)
   if (PAY[p.pay]) parts.push(`, ${PAY[p.pay]}`)
   if (billMatch) parts.push(`, pays your ${billMatch.title} bill`)
-  box.replaceChildren(h('span', { class: 'grow' }, ...parts), ...(choice ? [choice] : []))
+  const kind = isMoney(p) ? 'People' : picked || p.category
+  box.replaceChildren(token(kind, kind === shownToken ? '' : 'pop'), h('span', { class: 'grow' }, ...parts), ...(choice ? [choice] : []))
+  shownToken = kind
 }
 
 /** Keeps unsaved text through a reload, such as an update. */
@@ -361,8 +436,11 @@ async function submit(event) {
   const paid = billMatch ? { bill_id: billMatch.id, bill_month: billMatch.due.slice(0, 7) } : { bill_id: '', bill_month: '' }
   saving = true
   $('add').disabled = true
+  // Set before saving: the store redraws as soon as the entry is written.
+  if (!reduced() && entry.kind === 'expense') coinsDue = performance.now() + 380
   try {
     await addTxn({ ...entry, category, ...paid })
+    if (entry.kind === 'expense') toss($('preview').querySelector('.token'))
     // Keep anything typed while the save was running.
     if (input.value === typed) input.value = ''
     month = entry.date.slice(0, 7)
@@ -489,6 +567,8 @@ async function serviceWorker() {
       $('update-now').onclick = () => { asked = true; reg.waiting?.postMessage({ type: 'update' }) }
     }
     offer()
+    // An installed app can stay open for days, so look for updates when it comes back.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}) })
     reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', offer))
   } catch (e) {
     console.warn('Offline support is off:', e)
@@ -501,10 +581,12 @@ input.addEventListener('keydown', (e) => {
 })
 $('composer').addEventListener('submit', submit)
 $('search').addEventListener('input', (e) => { query = e.target.value; renderPage() })
-$('prev').addEventListener('click', () => { month = addMonths(month, -1); render() })
-$('next').addEventListener('click', () => { month = addMonths(month, 1); render() })
+$('prev').addEventListener('click', () => turn(-1))
+$('next').addEventListener('click', () => turn(1))
 for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => go(b.dataset.view))
 $('sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) sheets.closeSheet() })
+// Tapping the cover, not its buttons, makes the coins jump.
+$('cover').addEventListener('click', (e) => { if (!e.target.closest('button')) coins?.nudge() })
 document.addEventListener('visibilitychange', () => { if (!document.hidden) newDay() })
 setInterval(newDay, 60000)
 
@@ -534,12 +616,18 @@ async function boot() {
     return
   }
   store = opened.value
-  store.onchange = render
+  store.onchange = () => render()
+  try {
+    coins = mountCoins($('coins'))
+    listenToTilt()
+  } catch (e) {
+    console.warn('Coins are off:', e)
+  }
   if (!coreOk) fail('The calculator did not load', 'Your entries are safe, but totals and adding are off. Connect once and reload.')
   input.disabled = false
   input.value = draft()
   grow()
-  render()
+  render(0)
   preview()
   fromUrl()
 }
