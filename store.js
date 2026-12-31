@@ -1,4 +1,4 @@
-// Khata storage. IndexedDB keeps the data; memory holds a copy the screens read.
+// Chillara storage. IndexedDB keeps the data; memory holds a copy the screens read.
 // Each write runs in one transaction and changes memory only after that transaction completes.
 
 const DB_VERSION = 1;
@@ -64,8 +64,8 @@ function unique(list, what) {
 
 // Validates a parsed backup object and returns a clean copy. Throws with a plain sentence.
 function readBackup(obj) {
-  need(isObject(obj), 'The file is not a Khata backup.');
-  need(obj.app === 'khata', 'The file is not a Khata backup.');
+  need(isObject(obj), 'The file is not a Chillara backup.');
+  need(obj.app === 'khata', 'The file is not a Chillara backup.');
   need(obj.version === 1, `This backup is version ${String(obj.version)}, and this app reads only version 1.`);
   need(typeof obj.exportedAt === 'string' && !Number.isNaN(Date.parse(obj.exportedAt)), 'The backup has no valid export time.');
   need(TYPES.int(obj.budget), 'The monthly budget in the backup is not a valid amount.');
@@ -163,7 +163,7 @@ function openDb(name) {
     };
     req.onblocked = () => {
       gaveUp = true;
-      reject(new Error('Khata is open in another tab. Close it and reload this one.'));
+      reject(new Error('Chillara is open in another tab. Close it and reload this one.'));
     };
     req.onsuccess = () => {
       if (gaveUp) {

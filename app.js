@@ -231,11 +231,11 @@ function renderPage() {
     onCategoryBudget: (c, v) => attempt(async () => { await store.setCategoryBudget(c, v); toast(v ? `${c} budget saved.` : `${c} budget removed.`) }),
     onBill: editBill,
     onBackup: () => attempt(async () => {
-      download(`khata-${today}.json`, await store.exportBackup(), 'application/json')
+      download(`chillara-${today}.json`, await store.exportBackup(), 'application/json')
       // The browser does not say whether a download finished, so ask before trusting it.
       sheets.backupSheet(async () => { await store.markBackedUp(); render(); toast('Backup noted. Keep the file somewhere safe.') })
     }, 'The backup did not download.'),
-    onCsv: () => attempt(async () => download(`khata-${today}.csv`, await store.exportCsv(), 'text/csv'), 'The export did not download.'),
+    onCsv: () => attempt(async () => download(`chillara-${today}.csv`, await store.exportCsv(), 'text/csv'), 'The export did not download.'),
     onRestoreFile: restoreFile,
     onPasteHelp: () => sheets.pasteHelp(() => { go('entries'); input.focus() }),
     onErase: () => sheets.eraseSheet(async () => { await store.eraseAll(); render(); toast('Everything was erased.') }),
@@ -442,7 +442,7 @@ async function restoreFile(file) {
     })
   } catch (e) {
     console.error(e)
-    toast('That file could not be read. Choose a Khata backup file.')
+    toast('That file could not be read. Choose a Chillara backup file.')
   }
 }
 
@@ -530,7 +530,7 @@ async function boot() {
     $('page').replaceChildren()
     $('spent').textContent = ''
     $('spent-label').textContent = ''
-    fail('Your entries cannot be opened', 'This browser is not letting Khata store data. Leave private browsing, free some space, then reload.')
+    fail('Your entries cannot be opened', 'This browser is not letting Chillara store data. Leave private browsing, free some space, then reload.')
     return
   }
   store = opened.value

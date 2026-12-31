@@ -1,5 +1,5 @@
-// Khata service worker. tools/build.mjs rewrites the VERSION and FILES lines below.
-const VERSION = 'khata-0582b83f17d02cfe';
+// Chillara service worker. tools/build.mjs rewrites the VERSION and FILES lines below.
+const VERSION = 'khata-ef32c1cfe98160a8';
 const FILES = [
   './app.js',
   './core.js',

@@ -142,7 +142,7 @@ export function settleSheet(person, balance, onConfirm) {
 
 export function backupSheet(onSaved) {
   open('Did the backup save?',
-    h('p', {}, 'Check your downloads for a file starting with “khata”. Then copy it somewhere off this device, such as Drive or email.'),
+    h('p', {}, 'Check your downloads for a file starting with “chillara”. Then copy it somewhere off this device, such as Drive or email.'),
     form(() => onSaved(), h('div', { class: 'actions' },
       h('button', { class: 'button primary' }, 'Yes, it saved'),
       h('button', { type: 'button', class: 'button', onclick: closeSheet }, 'No'))))
@@ -181,7 +181,7 @@ export function pasteHelp(onTry) {
       h('li', {}, 'Open your messages and copy the bank or UPI message.'),
       h('li', {}, 'Come back to Entries and paste it in the box at the bottom.'),
       h('li', {}, 'Check the preview, then press Add. Nothing is saved before that.')),
-    h('p', {}, 'On Android you can also share a message to Khata, if you have installed it.'),
+    h('p', {}, 'On Android you can also share a message to Chillara, if you have installed it.'),
     h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'button primary', onclick() { closeSheet(); onTry() } }, 'Go to the box')))
 }
